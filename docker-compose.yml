@@ -6,7 +6,9 @@ services:
       POSTGRES_PASSWORD: balcao
       POSTGRES_DB: balcao
     ports:
-      - "5432:5432"
+      # Cada cópia (npm run up) define a sua porta e roda com o seu próprio
+      # projeto compose (docker compose -p <projeto>): contêiner e volume próprios.
+      - "${BALCAO_DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
