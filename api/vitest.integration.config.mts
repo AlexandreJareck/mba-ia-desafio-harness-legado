@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 
-try {
+if (existsSync('.env')) {
   process.loadEnvFile('.env')
-} catch {}
+}
 
 export default defineConfig({
   test: {

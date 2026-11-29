@@ -1,6 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+import { API_URL } from '../config/env'
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
@@ -14,13 +14,18 @@ export function getToken() {
   return localStorage.getItem('token')
 }
 
+/** URL absoluta de um caminho da API (ex.: `/tickets`). */
+export function apiUrl(path: string) {
+  return `${API_URL}/api${path}`
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(options.headers as Record<string, string>) }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
   if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json'
 
-  const res = await fetch(`${API_URL}/api${path}`, { ...options, headers })
+  const res = await fetch(apiUrl(path), { ...options, headers })
   const text = await res.text()
   const data = text ? JSON.parse(text) : null
 
