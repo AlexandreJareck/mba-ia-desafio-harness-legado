@@ -16,6 +16,7 @@
 
 - Cada cópia escolhe três portas: API (perto de 4000), front (perto de 5173) e banco (perto de 5432), varrendo a partir de um deslocamento derivado do id.
 - Uma porta só está livre se um bind de teste funciona em `127.0.0.1`, `0.0.0.0` e `::`, se ninguém aceita conexão nela e se nenhuma outra cópia viva a reservou.
+- Portas que o `fetch` e os navegadores recusam ("bad port" da especificação Fetch, como 4045, 4190, 5060, 6000 e 6665-6669) nunca são escolhidas: uma API na 4190 sobe, mas a suíte caixa-preta falha com `TypeError: fetch failed ... bad port`.
 - Reservas: `${TMPDIR:-/tmp}/balcao-harness/registry/<id>.json` (caminho da cópia + portas). Reserva de cópia cuja pasta não existe mais é descartada.
 - A escolha acontece sob uma trava global (`${TMPDIR:-/tmp}/balcao-harness/ports.lock`, diretório criado de forma atômica, com dono e detecção de trava abandonada). Duas subidas simultâneas nunca pegam a mesma porta.
 - Num `up` repetido, as portas salvas são reaproveitadas se estão livres ou presas pelos próprios processos/contêiner da cópia. O `down` mantém a reserva, então a próxima subida volta nas mesmas portas.
