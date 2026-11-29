@@ -1,3 +1,9 @@
 node_modules
 .env
 dist
+
+# Estado gerado pelo npm run up (portas, pids, logs, anexos) e config da cópia
+.balcao/
+web/.env.local
+*.log
+logs/
