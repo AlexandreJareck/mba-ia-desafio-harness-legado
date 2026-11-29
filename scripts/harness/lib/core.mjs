@@ -146,6 +146,9 @@ export function checkDocker() {
 }
 
 // ------------------------------------------------------------ processos
+// ps sem COLUMNS herdado: evita aviso de tela "bogus" e corte de saída.
+const PS_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'COLUMNS' && k !== 'LINES'))
+
 export function isAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 1) return false
   try {
@@ -159,7 +162,7 @@ export function isAlive(pid) {
 // pgid, estado e hora de início (lstart) de um pid; null se não existe ou é zumbi.
 export function procInfo(pid) {
   if (!isAlive(pid)) return null
-  const r = sh('ps', ['-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-p', String(pid)])
+  const r = sh('ps', ['-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-p', String(pid)], { env: PS_ENV })
   const line = r.stdout.trim()
   if (r.code !== 0 || !line) return null
   const [pgid, stat, ...rest] = line.split(/\s+/)
@@ -167,13 +170,14 @@ export function procInfo(pid) {
   return { pid, pgid: Number(pgid), lstart: rest.join(' ') }
 }
 
+// -ww: largura ilimitada (Linux e macOS), para o comando nunca sair cortado.
 export function procCommand(pid) {
-  const r = sh('ps', ['-o', 'command=', '-p', String(pid)])
+  const r = sh('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { env: PS_ENV })
   return r.code === 0 ? r.stdout.trim().replace(/\s+/g, ' ') : null
 }
 
 export function listProcs() {
-  const r = sh('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid='])
+  const r = sh('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid='], { env: PS_ENV })
   return r.stdout
     .trim()
     .split('\n')
@@ -207,7 +211,7 @@ export function verifyRecord(rec) {
 }
 
 const OWN_PGID = (() => {
-  const r = sh('ps', ['-o', 'pgid=', '-p', String(process.pid)])
+  const r = sh('ps', ['-o', 'pgid=', '-p', String(process.pid)], { env: PS_ENV })
   return Number(r.stdout.trim()) || -1
 })()
 
