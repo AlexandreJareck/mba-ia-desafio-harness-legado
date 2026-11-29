@@ -7,7 +7,8 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 // esquery não aceita "/" dentro de regex de seletor, por isso o \x2F.
-const LOCAL_URL = String.raw`/(https?|wss?|postgres(ql)?):\x2F\x2F(localhost|127\.0\.0\.1|0\.0\.0\.0|\x5B::1\x5D)/i`
+// O trecho ([^\x2F@\s]*@)? cobre credenciais na URL (postgresql://user:senha@localhost).
+const LOCAL_URL = String.raw`/(https?|wss?|postgres(ql)?):\x2F\x2F([^\x2F@\s]*@)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\x5B::1\x5D)/i`
 const R1_MSG = 'R1 endereço local fixo fora de config/: leia o endereço da configuração da cópia (docs/regras-proprias.md).'
 const R1 = [
   { selector: `Literal[value=${LOCAL_URL}]`, message: R1_MSG },
