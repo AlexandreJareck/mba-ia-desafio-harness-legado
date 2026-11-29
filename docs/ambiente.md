@@ -39,7 +39,7 @@
 
 - API (`npm run dev` em `api/`), worker (`npm run worker` em `api/`, processo separado) e front (`npm run dev -- --port <porta> --strictPort` em `web/`).
 - Cada um nasce destacado, no seu próprio grupo de processos (sobrevive ao fim do terminal), com saída em `.balcao/logs/<serviço>.log`.
-- `state.json` guarda pid, grupo, hora de início (`ps -o lstart=`) e comando (`ps -o command=`). Um processo só é considerado "da cópia" se os três ainda batem: pid reaproveitado por outro programa nunca é confundido.
+- `state.json` guarda pid, grupo, marca de início e comando (`ps -ww -o command=`). A marca de início é o `starttime` de `/proc/<pid>/stat` no Linux (o `lstart` do `ps` muda quando o relógio é ajustado, como no WSL) e o `ps -o lstart=` onde não há `/proc` (macOS). Um processo só é considerado "da cópia" se grupo, início e comando ainda batem: pid reaproveitado por outro programa nunca é confundido.
 - Pronto quando: API responde `GET /api/health` com `{status:'ok', db:'ok'}`; worker continua vivo alguns segundos e o log mostra que iniciou; front responde 200 em `/`. Se estourar o tempo, o erro aponta o log.
 - `up` repetido: serviço vivo, com a mesma identidade e a mesma configuração, é mantido (não duplica); morto é reiniciado; registro velho é descartado (órfãos que ficaram no grupo dele são encerrados).
 
