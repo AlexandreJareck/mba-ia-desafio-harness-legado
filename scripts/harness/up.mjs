@@ -8,6 +8,7 @@ import {
   HarnessError,
   acquireLock,
   allocatePorts,
+  checkRecord,
   checkDocker,
   checkGit,
   checkNode,
@@ -218,7 +219,7 @@ async function startService(name, ports, texts) {
     if (!info) break
     const cmd = procCommand(child.pid)
     if (cmd && cmd !== self && cmd === prev && Date.now() - t0 > 1200) {
-      rec = { ...rec, pgid: info.pgid, lstart: info.lstart, command: cmd }
+      rec = { ...rec, pgid: info.pgid, lstart: info.lstart, startKey: info.startKey, command: cmd }
       break
     }
     prev = cmd
@@ -273,7 +274,7 @@ async function waitReady(name, rec, ports, { timeoutMs, fresh }) {
   while (Date.now() < deadline) {
     const out = readFrom(rec.log, since)
     if (conflict && conflict.test(out)) return 'port-conflict'
-    const alive = rec.lstart ? verifyRecord(rec) : false
+    const alive = rec.startKey ? verifyRecord(rec) : false
     if (!alive) {
       if (!fresh) return 'dead'
       fail(`${name} morreu logo depois de subir. Fim do log (${rec.log}):\n${tailFile(rec.log)}`)
@@ -306,8 +307,10 @@ async function main() {
   for (const name of Object.keys(SERVICES)) {
     const rec = state.services[name]
     if (!rec) continue
-    if (verifyRecord(rec)) alive[name] = rec
+    const check = checkRecord(rec)
+    if (check.ok) alive[name] = rec
     else {
+      log(`${name}: registro anterior descartado (${check.reason}).`)
       const n = killOrphans(rec)
       if (n) log(`${name}: encerrei ${n} processo(s) órfão(s) de uma subida anterior.`)
       delete state.services[name]

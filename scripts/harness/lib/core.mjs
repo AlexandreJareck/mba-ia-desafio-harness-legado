@@ -159,7 +159,22 @@ export function isAlive(pid) {
   }
 }
 
-// pgid, estado e hora de início (lstart) de um pid; null se não existe ou é zumbi.
+// Marca de início imutável. No Linux, o campo starttime de /proc/<pid>/stat
+// (ticks desde o boot): o lstart do ps é calculado a partir do btime, que muda
+// quando o relógio é ajustado (acontece no WSL), e aí o mesmo processo
+// "começa" em outro segundo. Sem /proc (macOS), vale o lstart, que lá é fixo.
+function procStartTicks(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+    return /^\d+$/.test(fields[19]) ? fields[19] : null
+  } catch {
+    return null
+  }
+}
+
+// pgid, hora de início (lstart, legível) e marca de início (startKey) de um
+// pid; null se não existe ou é zumbi.
 export function procInfo(pid) {
   if (!isAlive(pid)) return null
   const r = sh('ps', ['-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-p', String(pid)], { env: PS_ENV })
@@ -167,7 +182,9 @@ export function procInfo(pid) {
   if (r.code !== 0 || !line) return null
   const [pgid, stat, ...rest] = line.split(/\s+/)
   if (stat.startsWith('Z')) return null
-  return { pid, pgid: Number(pgid), lstart: rest.join(' ') }
+  const lstart = rest.join(' ')
+  const ticks = procStartTicks(pid)
+  return { pid, pgid: Number(pgid), lstart, startKey: ticks ? `ticks:${ticks}` : `lstart:${lstart}` }
 }
 
 // -ww: largura ilimitada (Linux e macOS), para o comando nunca sair cortado.
@@ -202,13 +219,20 @@ function descendants(pid, procs) {
 }
 
 // Confere se o registro ainda aponta para o mesmo processo que a subida iniciou:
-// vivo, mesmo grupo, mesma hora de início e mesmo comando.
-export function verifyRecord(rec) {
-  if (!rec || !rec.pid) return false
+// vivo, mesmo grupo, mesma marca de início e mesmo comando.
+export function checkRecord(rec) {
+  if (!rec || !rec.pid) return { ok: false, reason: 'sem pid' }
   const info = procInfo(rec.pid)
-  if (!info) return false
-  return info.pgid === rec.pgid && info.lstart === rec.lstart && procCommand(rec.pid) === rec.command
+  if (!info) return { ok: false, reason: `pid ${rec.pid} não existe mais` }
+  if (info.pgid !== rec.pgid) return { ok: false, reason: `grupo ${info.pgid} != ${rec.pgid}` }
+  if (rec.startKey ? info.startKey !== rec.startKey : info.lstart !== rec.lstart) {
+    return { ok: false, reason: `início ${info.startKey} (${info.lstart}) != ${rec.startKey} (${rec.lstart})` }
+  }
+  const cmd = procCommand(rec.pid)
+  if (cmd !== rec.command) return { ok: false, reason: `comando "${cmd}" != "${rec.command}"` }
+  return { ok: true, reason: '' }
 }
+export const verifyRecord = (rec) => checkRecord(rec).ok
 
 const OWN_PGID = (() => {
   const r = sh('ps', ['-o', 'pgid=', '-p', String(process.pid)], { env: PS_ENV })
@@ -264,7 +288,7 @@ export function killOrphans(rec) {
 // ------------------------------------------------------------ travas (mkdir atômico)
 function lockOwner() {
   const info = procInfo(process.pid)
-  return { pid: process.pid, lstart: info?.lstart || null, at: Date.now(), host: os.hostname() }
+  return { pid: process.pid, startKey: info?.startKey || null, at: Date.now(), host: os.hostname() }
 }
 
 function lockIsStale(owner, maxAgeMs) {
@@ -272,7 +296,7 @@ function lockIsStale(owner, maxAgeMs) {
   if (owner.host && owner.host !== os.hostname()) return false
   const info = procInfo(owner.pid)
   if (!info) return true
-  if (owner.lstart && info.lstart !== owner.lstart) return true
+  if (owner.startKey && info.startKey !== owner.startKey) return true
   return Boolean(maxAgeMs && Date.now() - owner.at > maxAgeMs)
 }
 
