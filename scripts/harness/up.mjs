@@ -56,7 +56,7 @@ function cleanupStarted() {
   for (const name of startedNow) {
     const rec = state?.services[name]
     if (rec && verifyRecord(rec)) killRecorded(rec)
-    else if (rec) killOrphans(rec)
+    else if (rec) killOrphans(rec, ident.root)
     if (state) delete state.services[name]
   }
   startedNow.clear()
@@ -239,7 +239,7 @@ function stopService(name, why) {
     log(`parando ${name} (pid ${rec.pid}): ${why}`)
     killRecorded(rec)
   } else {
-    killOrphans(rec)
+    killOrphans(rec, ident.root)
   }
   delete state.services[name]
   startedNow.delete(name)
@@ -286,7 +286,9 @@ async function waitReady(name, rec, ports, { timeoutMs, fresh }) {
       if ((await getStatus(`http://localhost:${ports.web}/`)) === 200) return 'ok'
     } else if (name === 'worker') {
       if (!fresh) return 'ok'
-      if (/worker/i.test(out) && Date.now() - t0 > 3000) return 'ok'
+      // Pronto = anunciou o laço e passou um ciclo inicial sem erro capturado.
+      if (/erro no worker/.test(out)) fail(`worker falhou no primeiro ciclo de triagem. Fim do log (${rec.log}):\n${tailFile(rec.log)}`)
+      if (/worker de triagem rodando/.test(out) && Date.now() - t0 > 3000) return 'ok'
     }
     await sleep(500)
   }
@@ -311,7 +313,7 @@ async function main() {
     if (check.ok) alive[name] = rec
     else {
       log(`${name}: registro anterior descartado (${check.reason}).`)
-      const n = killOrphans(rec)
+      const n = killOrphans(rec, ident.root)
       if (n) log(`${name}: encerrei ${n} processo(s) órfão(s) de uma subida anterior.`)
       delete state.services[name]
     }

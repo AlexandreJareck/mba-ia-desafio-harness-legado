@@ -6,6 +6,10 @@ import js from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+// Todas as extensões de código que podem aparecer em api/ e web/: nenhum
+// arquivo novo fica fora do lint por ser .js ou .jsx.
+const CODE = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
+
 // esquery não aceita "/" dentro de regex de seletor, por isso o \x2F.
 // O trecho ([^\x2F@\s]*@)? cobre credenciais na URL (postgresql://user:senha@localhost).
 const LOCAL_URL = String.raw`/(https?|wss?|postgres(ql)?):\x2F\x2F([^\x2F@\s]*@)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\x5B::1\x5D)/i`
@@ -15,25 +19,45 @@ const R1 = [
   { selector: `TemplateElement[value.raw=${LOCAL_URL}]`, message: R1_MSG },
 ]
 
-const R2_MSG = 'R2 new PrismaClient() fora de api/src/repositories/prisma.ts: use o cliente único (docs/regras-proprias.md).'
+// R2: instanciar ou importar o PrismaClient fora do cliente único. Importar o
+// nome já é o desvio: com ele vem o `new` por apelido (`import { PrismaClient as P }`).
+const R2_MSG = 'R2 PrismaClient fora de api/src/repositories/prisma.ts: use o cliente único (docs/regras-proprias.md).'
 const R2 = [
   { selector: "NewExpression[callee.name='PrismaClient']", message: R2_MSG },
   { selector: "NewExpression[callee.property.name='PrismaClient']", message: R2_MSG },
+  { selector: "ImportSpecifier[imported.name='PrismaClient']", message: R2_MSG },
+  { selector: "ExportSpecifier[local.name='PrismaClient']", message: R2_MSG },
+  { selector: "ObjectPattern > Property[key.name='PrismaClient']", message: R2_MSG },
 ]
 
+// G5: ler o ambiente fora de config/, por qualquer caminho: process.env direto,
+// por colchete, via globalThis, por desestruturação, por apelido de `process`
+// ou importando o módulo `process`/`node:process` (import, export, import(), require).
 const G5_API_MSG = 'G5 process.env fora de api/src/config/.'
+const PROCESS_MOD = '/^(node:)?process$/'
 const G5_API = [
   { selector: "MemberExpression[object.name='process'][property.name='env']", message: G5_API_MSG },
   { selector: "MemberExpression[object.name='process'][property.value='env']", message: G5_API_MSG },
   { selector: "MemberExpression[object.property.name='process'][property.name='env']", message: G5_API_MSG },
-  { selector: "VariableDeclarator[init.name='process'] > ObjectPattern > Property[key.name='env']", message: G5_API_MSG },
+  { selector: "MemberExpression[object.property.value='process'][property.name='env']", message: G5_API_MSG },
+  { selector: "VariableDeclarator[init.name='process']", message: G5_API_MSG },
+  { selector: "VariableDeclarator[init.property.name='process']", message: G5_API_MSG },
+  { selector: "AssignmentExpression[right.name='process']", message: G5_API_MSG },
+  {
+    selector: `:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=${PROCESS_MOD}]`,
+    message: G5_API_MSG,
+  },
+  { selector: `CallExpression[callee.name='require'][arguments.0.value=${PROCESS_MOD}]`, message: G5_API_MSG },
 ]
 
+// G5 no front: import.meta.env direto, por colchete, por desestruturação ou
+// por apelido de import.meta.
 const G5_WEB_MSG = 'G5 import.meta.env fora de web/src/config/.'
 const G5_WEB = [
   { selector: "MemberExpression[object.type='MetaProperty'][property.name='env']", message: G5_WEB_MSG },
   { selector: "MemberExpression[object.type='MetaProperty'][property.value='env']", message: G5_WEB_MSG },
-  { selector: "VariableDeclarator[init.type='MetaProperty'] > ObjectPattern > Property[key.name='env']", message: G5_WEB_MSG },
+  { selector: "VariableDeclarator[init.type='MetaProperty']", message: G5_WEB_MSG },
+  { selector: "AssignmentExpression[right.type='MetaProperty']", message: G5_WEB_MSG },
 ]
 
 const restricted = (...groups) => ['error', ...groups.flat()]
@@ -47,39 +71,44 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
-    languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node } },
+    files: [`**/*.${CODE}`],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      parserOptions: { ecmaFeatures: { jsx: true } },
+      globals: { ...globals.node },
+    },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'all' }],
       '@typescript-eslint/ban-ts-comment': ['error', { 'ts-ignore': true, 'ts-expect-error': true, 'ts-nocheck': true }],
     },
   },
-  { files: ['web/**/*.{ts,tsx}'], languageOptions: { globals: { ...globals.browser } } },
+  { files: [`web/**/*.${CODE}`], languageOptions: { globals: { ...globals.browser } } },
 
   // Regras de pasta. no-restricted-syntax não se soma entre blocos: cada bloco
   // lista tudo o que vale para aquele grupo de arquivos. A única exceção de
   // cada regra é a que a define (config/ na G5 e na R1, o cliente único na R2).
   {
-    files: ['api/src/**/*.{ts,mts,cts,js,mjs,cjs}'],
+    files: [`api/src/**/*.${CODE}`],
     ignores: ['api/src/config/**', 'api/src/repositories/prisma.ts'],
     rules: { 'no-restricted-syntax': restricted(G5_API, R1, R2) },
   },
   { files: ['api/src/repositories/prisma.ts'], rules: { 'no-restricted-syntax': restricted(G5_API, R1) } },
   { files: ['api/src/config/**'], rules: { 'no-restricted-syntax': restricted(R2) } },
   {
-    files: ['api/**/*.{ts,mts,cts,js,mjs,cjs}'],
+    files: [`api/**/*.${CODE}`],
     ignores: ['api/src/**', 'api/prisma/seed.ts'],
     rules: { 'no-restricted-syntax': restricted(R1, R2) },
   },
   { files: ['api/prisma/seed.ts'], rules: { 'no-restricted-syntax': restricted(R1) } },
   {
-    files: ['web/src/**/*.{ts,tsx,mts,js,mjs}'],
+    files: [`web/src/**/*.${CODE}`],
     ignores: ['web/src/config/**'],
     rules: { 'no-restricted-syntax': restricted(G5_WEB, R1) },
   },
   {
-    files: ['web/**/*.{ts,tsx,mts,js,mjs}'],
+    files: [`web/**/*.${CODE}`],
     ignores: ['web/src/**'],
     rules: { 'no-restricted-syntax': restricted(R1) },
   },

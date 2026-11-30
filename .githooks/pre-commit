@@ -6,6 +6,25 @@
 #   G3 testes unitários, G4-G9 dependências, G10 código morto, R1 e R2 (regras próprias)
 # Não use --no-verify: corrija a violação apontada na lista final.
 cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Os gates leem os arquivos do disco. Para que verifiquem exatamente o que vai
+# ser commitado, o disco precisa ser igual ao stage nos caminhos que eles leem:
+# sem mudança fora do stage e sem arquivo novo não adicionado.
+PATHS="api web scripts .githooks package.json package-lock.json eslint.config.mjs .dependency-cruiser.cjs"
+# shellcheck disable=SC2086
+UNSTAGED=$(git diff --name-only -- $PATHS)
+# shellcheck disable=SC2086
+UNTRACKED=$(git ls-files --others --exclude-standard -- $PATHS)
+if [ -n "$UNSTAGED$UNTRACKED" ]; then
+  echo "pre-commit: há mudanças fora do stage em arquivos que os gates verificam:"
+  [ -n "$UNSTAGED" ] && echo "$UNSTAGED" | sed 's/^/  modificado, fora do stage: /'
+  [ -n "$UNTRACKED" ] && echo "$UNTRACKED" | sed 's/^/  novo, fora do stage:       /'
+  echo ""
+  echo "Os gates verificariam o disco, e não o que vai ser commitado. Adicione essas mudanças"
+  echo "(git add) ou guarde-as (git stash push --keep-index --include-untracked) e tente de novo."
+  exit 1
+fi
+
 echo "pre-commit: rodando os gates (G1 tsc, G2 eslint, G3-G10, R1, R2)..."
 if ! node scripts/gates.mjs; then
   echo ""

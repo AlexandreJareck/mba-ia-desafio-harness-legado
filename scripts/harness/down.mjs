@@ -10,6 +10,7 @@ import {
   checkGit,
   checkNode,
   compose,
+  describeStale,
   identity,
   killOrphans,
   killRecorded,
@@ -37,12 +38,12 @@ async function main() {
         killRecorded(rec)
         didSomething = true
       } else {
-        const n = killOrphans(rec)
+        const n = killOrphans(rec, ident.root)
         if (n) {
           log(`${name}: encerrei ${n} processo(s) órfão(s) do grupo ${rec.pgid}.`)
           didSomething = true
         } else {
-          log(`${name}: o processo registrado (pid ${rec.pid}) já não existe; registro removido.`)
+          log(`${name}: ${describeStale(rec)}; registro removido.`)
         }
       }
       delete state.services[name]

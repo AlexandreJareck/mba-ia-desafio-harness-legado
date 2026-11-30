@@ -7,7 +7,7 @@
 // ferramenta quebrar sem produzir diagnóstico (falha de infraestrutura, que
 // nunca vira "gate verde" nem violação inventada).
 //
-//   G1  tsc --noEmit em api/ e web/
+//   G1  tsc --noEmit em api/ e web/ (código e arquivos de configuração)
 //   G2  ESLint (sem warning) em api/ e web/
 //   G3  Vitest: api/src/**/*.test.ts
 //   G4 G6 G7 G8 G9  dependency-cruiser (.dependency-cruiser.cjs)
@@ -17,6 +17,7 @@
 // Detalhes: docs/gates.md
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -62,21 +63,69 @@ function tail(text, n = 15) {
   return text.trim().split('\n').slice(-n).join('\n')
 }
 
-// ---------------------------------------------------------------- G1: tsc
-async function g1(pkg) {
-  const tsc = bin(pkg, 'typescript/bin/tsc')
-  if (!tsc) return missing('G1', `${pkg}/node_modules/typescript`)
-  const r = await run(`G1 tsc ${pkg}`, process.execPath, [tsc, '-p', `${pkg}/tsconfig.json`, '--noEmit', '--pretty', 'false'])
-  const out = r.stdout + r.stderr
-  let found = 0
-  for (const line of out.split('\n')) {
-    const m = line.match(/^(.+?)\((\d+),\d+\): error (TS\d+)/)
-    if (m) {
-      add('G1', m[1].trim(), `(linha ${m[2]}: ${m[3]})`)
-      found++
+// Verificações que dependem do node_modules e dos tsconfigs de cada pacote.
+const DEPENDENT = { api: 'G1, G3 e G10 de api', web: 'G1 e G10 de web' }
+
+// Projetos do tsc por pacote: o código (src, testes, seed) e os arquivos de
+// configuração das ferramentas (vite.config.ts, vitest*.config.mts).
+const TSCONFIGS = {
+  api: ['api/tsconfig.json', 'api/tsconfig.config.json'],
+  web: ['web/tsconfig.json', 'web/tsconfig.node.json'],
+}
+
+// Antes de rodar, confere o que as ferramentas de cada pacote precisam: o
+// node_modules do pacote e tsconfigs legíveis. Sem isso, tsc, Vitest e Knip
+// apontariam violações inventadas (tipos de node_modules, testes "quebrados",
+// arquivos "sem uso"). O pacote com problema vira ERRO-FERRAMENTA e as
+// verificações que dependem dele não rodam; os gates reprovam do mesmo jeito.
+async function preflight(pkg) {
+  if (!existsSync(path.join(ROOT, pkg, 'node_modules'))) {
+    infra.push(`${pkg}/node_modules não existe: ${DEPENDENT[pkg]} não rodaram. Instale com \`npm run up\` (ou \`npm ci\` em ${pkg}/).`)
+    return false
+  }
+  const tsLib = bin(pkg, 'typescript/lib/typescript.js')
+  if (!tsLib) return true // g1 acusa a falta do TypeScript
+  // O próprio parser do TypeScript do pacote: `tsc --showConfig` aceita JSON
+  // quebrado em silêncio e descarta as opções, o que geraria erros de tipo falsos.
+  const ts = createRequire(import.meta.url)(tsLib)
+  let ok = true
+  for (const cfg of TSCONFIGS[pkg]) {
+    const file = path.join(ROOT, cfg)
+    const read = ts.readConfigFile(file, ts.sys.readFile)
+    const errors = read.error ? [read.error] : ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(file)).errors
+    const real = errors.filter((d) => d.code !== 18003) // 18003: include sem arquivo, não é config quebrada
+    if (real.length) {
+      const text = real.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n')
+      infra.push(`${cfg} inválido: ${DEPENDENT[pkg]} não rodaram:\n${tail(text)}`)
+      ok = false
     }
   }
-  if (r.code !== 0 && found === 0) infra.push(`G1 tsc em ${pkg} saiu com código ${r.code} sem apontar arquivo:\n${tail(out)}`)
+  return ok
+}
+
+// ---------------------------------------------------------------- G1: tsc
+async function g1(pkg, cfg) {
+  const tsc = bin(pkg, 'typescript/bin/tsc')
+  if (!tsc) return missing('G1', `${pkg}/node_modules/typescript`)
+  const r = await run(`G1 tsc ${cfg}`, process.execPath, [tsc, '-p', cfg, '--noEmit', '--pretty', 'false'])
+  const out = r.stdout + r.stderr
+  let found = 0
+  const strange = []
+  for (const line of out.split('\n')) {
+    if (!/error TS\d+/.test(line)) continue
+    const m = line.match(/^(.+?)\((\d+),\d+\): error (TS\d+)/)
+    const file = m ? rel(m[1].trim()) : ''
+    // Erro sem arquivo, num tsconfig ou fora do pacote (node_modules, por
+    // exemplo) é problema da ferramenta, não violação de código.
+    if (m && file.startsWith(`${pkg}/`) && !file.includes('/node_modules/') && !/\/tsconfig[^/]*\.json$/.test(file)) {
+      add('G1', file, `(linha ${m[2]}: ${m[3]})`)
+      found++
+    } else {
+      strange.push(line.trim())
+    }
+  }
+  if (strange.length) infra.push(`G1 tsc em ${cfg} acusou erro fora do código do pacote:\n${tail(strange.join('\n'))}`)
+  else if (r.code !== 0 && found === 0) infra.push(`G1 tsc em ${cfg} saiu com código ${r.code} sem apontar arquivo:\n${tail(out)}`)
   return report(r, found)
 }
 
@@ -229,8 +278,20 @@ function report(r, found) {
   console.log(`- ${r.label}: ${status} (${(r.ms / 1000).toFixed(1)}s)`)
 }
 
+// Interrompido (Ctrl+C, hook cancelado): não deixa o diretório temporário para trás.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    rmSync(TMP, { recursive: true, force: true })
+    process.exit(1)
+  })
+}
+
 console.log('Gates do Balcão: rodando todas as verificações...')
-await Promise.allSettled([g1('api'), g1('web'), eslint(), g3(), depcruise(), g10('api'), g10('web')]).then((results) => {
+const [apiOk, webOk] = await Promise.all([preflight('api'), preflight('web')])
+const checks = [eslint(), depcruise()]
+if (apiOk) checks.push(...TSCONFIGS.api.map((cfg) => g1('api', cfg)), g3(), g10('api'))
+if (webOk) checks.push(...TSCONFIGS.web.map((cfg) => g1('web', cfg)), g10('web'))
+await Promise.allSettled(checks).then((results) => {
   for (const res of results) if (res.status === 'rejected') infra.push(`erro no orquestrador: ${res.reason?.stack || res.reason}`)
 })
 rmSync(TMP, { recursive: true, force: true })
@@ -256,6 +317,10 @@ if (infra.length > 0) {
 if (lines.length === 0 && infra.length === 0) {
   console.log('Gates: tudo passou (G1-G10, R1, R2).')
   process.exit(0)
+}
+if (lines.length === 0) {
+  console.log("Nenhuma violação de código apontada; os gates reprovam pelas falhas de ferramenta acima.")
+  process.exit(1)
 }
 console.log(`Violações (${lines.length}):`)
 for (const line of lines) console.log(line)

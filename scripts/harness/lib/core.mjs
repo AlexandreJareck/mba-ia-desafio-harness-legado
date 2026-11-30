@@ -271,18 +271,51 @@ export function killRecorded(rec, graceMs = 10000) {
   }
 }
 
-// Registro cujo líder morreu (ou foi trocado): mata só os órfãos que ainda
-// estão no grupo dele. Enquanto existir membro, o kernel não reaproveita o
-// número do grupo, então eles só podem ser nossos. Devolve quantos achou.
-export function killOrphans(rec) {
+// Diretório de trabalho de um pid: /proc no Linux, lsof no macOS. null se não
+// der para saber (aí o processo nunca é tratado como nosso).
+export function procCwd(pid) {
+  try {
+    return fs.readlinkSync(`/proc/${pid}/cwd`)
+  } catch {
+    /* sem /proc: macOS */
+  }
+  const r = sh('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { env: PS_ENV })
+  const line = r.code === 0 ? r.stdout.split('\n').find((l) => l.startsWith('n')) : null
+  return line ? line.slice(1) : null
+}
+
+const inside = (dir, root) => dir === root || dir.startsWith(root.endsWith(path.sep) ? root : root + path.sep)
+
+// Registro cujo líder morreu (ou foi trocado): encerra só os órfãos que ainda
+// estão no grupo dele E trabalham dentro desta cópia (cwd sob `root`). Um
+// número de grupo reaproveitado por outro programa (depois de um reboot, por
+// exemplo) nunca é sinalizado. Devolve quantos encerrou.
+export function killOrphans(rec, root) {
   const pgid = rec?.pgid
-  if (!pgid || pgid <= 1 || pgid === OWN_PGID) return 0
+  if (!pgid || pgid <= 1 || pgid === OWN_PGID || !root) return 0
   const procs = listProcs()
   if (procs.some((p) => p.pid === pgid)) return 0 // o número virou de outro processo líder
-  const members = procs.filter((p) => p.pgid === pgid)
-  if (!members.length) return 0
-  killRecorded({ pid: members[0].pid, pgid }, 5000)
-  return members.length
+  const ours = procs.filter((p) => p.pgid === pgid).filter((p) => {
+    const cwd = procCwd(p.pid)
+    return cwd !== null && inside(cwd, root)
+  })
+  if (!ours.length) return 0
+  for (const p of ours) signal(p.pid, 'SIGTERM')
+  const deadline = Date.now() + 5000
+  const remaining = () => ours.filter((p) => procInfo(p.pid)?.pgid === pgid)
+  while (Date.now() < deadline && remaining().length) sleepSync(150)
+  for (const p of remaining()) signal(p.pid, 'SIGKILL')
+  return ours.length
+}
+
+// Por que um registro não é mais o processo que a subida iniciou, em português
+// para a saída do up/down: inexistente ou trocado por outro programa.
+export function describeStale(rec) {
+  const check = checkRecord(rec)
+  if (check.ok) return ''
+  return procInfo(rec.pid)
+    ? `o pid ${rec.pid} agora é de outro processo (${check.reason}); não foi sinalizado`
+    : `o processo registrado (pid ${rec.pid}) já não existe`
 }
 
 // ------------------------------------------------------------ travas (mkdir atômico)
@@ -296,9 +329,12 @@ function lockIsStale(owner, maxAgeMs) {
   if (owner.host && owner.host !== os.hostname()) return false
   const info = procInfo(owner.pid)
   if (!info) return true
-  if (owner.startKey && info.startKey !== owner.startKey) return true
+  if (owner.startKey) return info.startKey !== owner.startKey
+  // Sem marca de início não dá para provar que é o mesmo processo: só a idade decide.
   return Boolean(maxAgeMs && Date.now() - owner.at > maxAgeMs)
 }
+
+const sameOwner = (a, b) => Boolean(a && b && a.pid === b.pid && a.at === b.at && a.startKey === b.startKey)
 
 // Cria a trava como um diretório já com o dono dentro (mkdir tmp + rename):
 // nunca existe trava sem dono. Devolve a função que libera.
@@ -323,15 +359,26 @@ export async function acquireLock(dir, { what, waitMs, maxAgeMs }) {
       if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EISDIR'].includes(e.code)) throw e
     }
     const owner = readJson(ownerFile)
-    if (!fs.existsSync(dir)) continue
+    // Sem dono legível, a trava acabou de ser liberada ou trocada: tenta de novo.
+    if (!owner || !fs.existsSync(dir)) continue
     if (lockIsStale(owner, maxAgeMs)) {
       // Trava abandonada (processo morreu): tira do caminho e tenta de novo.
+      // Se outro processo quebrou a mesma trava antes e já criou a sua, o que
+      // foi movido é a trava nova dele: devolve no lugar em vez de apagar.
       const grave = `${dir}.stale.${process.pid}.${crypto.randomBytes(4).toString('hex')}`
       try {
         fs.renameSync(dir, grave)
-        fs.rmSync(grave, { recursive: true, force: true })
       } catch {
-        /* outro processo já removeu */
+        continue // outro processo já tirou do caminho
+      }
+      if (sameOwner(readJson(path.join(grave, 'owner.json')), owner)) {
+        fs.rmSync(grave, { recursive: true, force: true })
+      } else {
+        try {
+          fs.renameSync(grave, dir)
+        } catch {
+          fs.rmSync(grave, { recursive: true, force: true })
+        }
       }
       continue
     }
@@ -487,7 +534,7 @@ export function renderEnv(exampleText, existingText, managed) {
   const src = existingText ?? exampleText
   const out = []
   const seen = new Set()
-  for (const line of src.replace(/\n$/, '').split('\n')) {
+  for (const line of src ? src.replace(/\n$/, '').split('\n') : []) {
     const m = line.trim().startsWith('#') ? null : KEY_RE.exec(line)
     if (m && Object.hasOwn(managed, m[1])) {
       if (seen.has(m[1])) continue
