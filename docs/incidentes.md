@@ -36,6 +36,28 @@ Cada hash abaixo é de um commit que está no histórico da `main` e mexe no har
 - **Mudança no harness:** `scripts/harness/lib/core.mjs` (`portFree`) nunca considera livre uma porta da lista bloqueada pelo fetch/navegador. Isso foi conferido com `fetch('http://localhost:4190/')`, que dá `bad port`, e `portFree(4190)`, que dá `false`. A regra também foi registrada em `docs/ambiente.md`.
 - **Commit:** `ee88366`
 
+## 4. Gates, hook e derrubada deixavam passar formas que a revisão independente achou
+
+- **Agentes:** gates e integração (G5, G1, G10, R2, hook) e ambiente (órfãos). As lacunas foram achadas por um quarto agente, de revisão, que rodou o fluxo do avaliador num clone novo e plantou variantes próprias das violações.
+- **O que aconteceu:** com o kit oficial e as 28 variantes da primeira bateria todos barrados, os gates ainda deixavam passar:
+  - `import { env } from 'node:process'` e `const p = process; p.env.PORT` em `api/src/services/` (só G10, nenhuma G5);
+  - arquivos `.js` e `.jsx` novos em `api/src` e `web/src`: um `.jsx` com variável sem uso e erro de tipo deu `Gates: tudo passou`;
+  - erro de tipo em `web/vite.config.ts` (o `docs/gates.md` dizia que o `tsc` verificava esse arquivo);
+  - `import { PrismaClient as P }` seguido de `new P()` (só G10, nenhuma R2);
+  - com um tsconfig quebrado ou sem `node_modules`, o comando listava violações falsas (G1 em `node_modules`, G3 e G10 inventadas).
+
+  Além disso, o hook verificava o disco e não o stage: um erro de tipo adicionado ao stage, com o disco já corrigido, foi commitado. E a derrubada, com o líder morto, encerrava qualquer membro do grupo registrado, inclusive um processo alheio que reaproveitasse o número do grupo.
+- **Mudança no harness:**
+  - `eslint.config.mjs` ganhou seletores para apelido de `process`, para importar `process`/`node:process` e para importar `PrismaClient`, e passou a cobrir `.jsx`;
+  - os tsconfigs de código ligaram `allowJs`/`checkJs`, e os arquivos de configuração ganharam projetos próprios no G1;
+  - o Knip passou a incluir `.js`/`.jsx`;
+  - `scripts/gates.mjs` passou a conferir `node_modules` e tsconfigs antes de rodar e a separar erro de ferramenta de violação;
+  - o hook passou a recusar commit com mudança fora do stage;
+  - `killOrphans` passou a encerrar só órfãos cujo diretório de trabalho fica dentro da cópia.
+
+  Todos os casos acima foram refeitos e agora são barrados com o ID e o arquivo. O kit oficial continua 19/19 e as regras próprias 3/3.
+- **Commit:** `15d0e27`
+
 ## Outros erros observados, sem mudança no harness
 
 - **Refatoração:** o primeiro jeito de tipar `req.user` (`declare global { namespace Express ... }`) foi barrado como `G2 api/src/http/middlewares/auth.ts (linha 7: @typescript-eslint/no-namespace)`. A troca por `declare module 'express-serve-static-core'` resolveu. Foi o gate funcionando, sem lacuna a corrigir.

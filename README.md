@@ -88,20 +88,20 @@ G10 api/src/services/soma-prazos.ts (arquivo sem uso)
 
 | ID | Regra | Ferramenta |
 |---|---|---|
-| G1 | Zero erro de tipo em `api/` e `web/` | `tsc --noEmit` |
+| G1 | Zero erro de tipo em `api/` e `web/`, inclusive `.js`/`.jsx` e os arquivos de configuração (`vite.config.ts`, `vitest*.config.mts`) | `tsc --noEmit` |
 | G2 | Lint sem erro e sem warning (variável/import sem uso, `any` explícito, comentário de supressão) | ESLint + typescript-eslint |
 | G3 | Testes unitários `api/src/**/*.test.ts` passam | Vitest |
 | G4 | `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/` | dependency-cruiser |
-| G5 | `process.env` só em `api/src/config/`; `import.meta.env` só em `web/src/config/` | ESLint (`no-restricted-syntax`) |
+| G5 | `process.env` só em `api/src/config/` (inclusive por apelido de `process` ou importando `node:process`); `import.meta.env` só em `web/src/config/` | ESLint (`no-restricted-syntax`) |
 | G6 | `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, inclusive só tipo | dependency-cruiser |
 | G7 | `openai` só em `api/src/integrations/` | dependency-cruiser |
 | G8 | `web/` não importa `api/`, inclusive só tipo | dependency-cruiser |
 | G9 | Nenhum import circular em `api/src/` e `web/src/` | dependency-cruiser |
 | G10 | Nenhum arquivo, export (inclusive de tipo) ou dependência sem uso em `api/` e `web/` | Knip |
 | R1 | Nenhum endereço local fixo (`http://localhost...`, `postgresql://...@localhost`) fora de `config/` | ESLint (`no-restricted-syntax`) |
-| R2 | `new PrismaClient()` só em `api/src/repositories/prisma.ts` e na seed | ESLint (`no-restricted-syntax`) |
+| R2 | `PrismaClient` (instanciado ou importado) só em `api/src/repositories/prisma.ts` e na seed | ESLint (`no-restricted-syntax`) |
 
-Configuração e detalhes em [docs/gates.md](docs/gates.md). Nenhum arquivo de `api/src/` ou `web/src/` fica fora das ferramentas e não há comentário de supressão: o ESLint roda com `noInlineConfig`, então `eslint-disable` não desliga nada.
+Configuração e detalhes em [docs/gates.md](docs/gates.md). Nenhum arquivo de `api/src/` ou `web/src/` fica fora das ferramentas, de qualquer extensão (`.ts`, `.tsx`, `.js`, `.jsx`, `.mts`...), e não há comentário de supressão: o ESLint roda com `noInlineConfig`, então `eslint-disable` não desliga nada. Se uma ferramenta quebra (configuração inválida, `node_modules` ausente), a saída traz `ERRO-FERRAMENTA` e as verificações que dependem dela não rodam, em vez de apontar violações falsas.
 
 Para testar os gates com o kit oficial (exige `git status` limpo):
 
@@ -138,6 +138,8 @@ Motivação completa em [docs/regras-proprias.md](docs/regras-proprias.md).
 
 `.githooks/pre-commit` roda `node scripts/gates.mjs` (tipos com `tsc`, lint com ESLint e todo o resto) e bloqueia o commit se algo falhar. A subida ativa o hook com `git config core.hooksPath .githooks`, que vale para o clone e para todas as worktrees dele.
 
+Os gates leem os arquivos do disco. Para que verifiquem exatamente o que vai ser commitado, o hook recusa o commit quando há mudança fora do stage (ou arquivo novo não adicionado) em `api/`, `web/`, `scripts/` ou nas configurações dos gates. Nesse caso, adicione as mudanças com `git add` ou guarde-as com `git stash push --keep-index --include-untracked`.
+
 ## Decisões
 
 ### Como as cópias foram isoladas
@@ -149,7 +151,7 @@ Detalhes em [docs/ambiente.md](docs/ambiente.md).
 - **Portas.** As portas de API, front e banco são escolhidas livres sob uma trava global, com um registro de reservas por cópia em `${TMPDIR:-/tmp}/balcao-harness/`. Assim duas subidas simultâneas não pegam a mesma porta. A subida reaproveita as portas salvas e realoca se perder a corrida (`EADDRINUSE`). Nunca escolhe as portas que o `fetch` e os navegadores recusam.
 - **Configuração.** A subida escreve `api/.env` e `web/.env.local` (os dois ignorados pelo Git) com `DATABASE_URL`, `PORT`, `UPLOAD_DIR`, `WEB_ORIGIN` (CORS) e `VITE_API_URL`. Chaves próprias como `AI_MODE` e `OPENAI_API_KEY` são preservadas.
 - **Anexos.** Cada cópia guarda os anexos em `.balcao/uploads`, dentro da própria worktree, e não mais em `/tmp/balcao/uploads`.
-- **Processos.** API, worker e front sobem destacados, cada um no seu grupo de processos. Pid, grupo, marca de início e comando ficam em `.balcao/state.json`. A derrubada confere a identidade antes de sinalizar e encerra o grupo inteiro, filhos `tsx` incluídos. Nunca mata por porta e roda `docker compose down` sem `-v`.
+- **Processos.** API, worker e front sobem destacados, cada um no seu grupo de processos. Pid, grupo, marca de início e comando ficam em `.balcao/state.json`. A derrubada confere a identidade antes de sinalizar e encerra o grupo inteiro, filhos `tsx` incluídos. Se o líder já morreu, só encerra os órfãos do grupo que trabalham dentro da própria cópia (diretório de trabalho conferido), então um número de grupo reaproveitado por outro programa nunca é sinalizado. Nunca mata por porta e roda `docker compose down` sem `-v`.
 - **Falha parcial.** Se a subida falha, ela encerra só o que iniciou naquela execução e deixa o banco intacto. A próxima subida ou derrubada recupera o estado.
 - **Seed.** IDs fixos para os chamados de exemplo, `upsert` por e-mail sem sobrescrever e transação.
 
@@ -167,7 +169,7 @@ A primeira rodada dos gates no legado acusou 68 violações (lista em [docs/diag
 - **Código morto (G10).** Saíram `utils/legacy-sla.ts`, exports sem uso, `lodash` e `axios`.
 - **G2.** Todos os `any` foram trocados por tipos reais.
 
-A suíte caixa-preta oficial passou 51/51 antes e depois. A refatoração também foi conferida com uma comparação de cerca de 30 respostas HTTP (status, corpos, cabeçalhos de download e CORS).
+A suíte caixa-preta oficial passou 51/51 antes e depois. A refatoração também foi conferida comparando 53 respostas HTTP da base original e do fork, cobrindo rotas, erros (400, 401, 403, 404, 409, 413, 415, 422 e o 500), datas, download com nome não ASCII e os textos da IA fake. Status e corpos são idênticos; muda só o `Access-Control-Allow-Origin`, que agora acompanha o front de cada cópia.
 
 ### O que mudou na documentação para agentes
 

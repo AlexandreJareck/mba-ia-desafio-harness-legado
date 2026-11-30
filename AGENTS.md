@@ -25,10 +25,10 @@ IA em modo fake por padrão (`AI_MODE=fake`). `[falha-ia]` no título força fal
 
 - `api/src/http/` só fala com `services/` e `domain/`: nada de `@prisma/client` nem `repositories/` (G4).
 - `api/src/services/` não conhece `express`, `multer` nem `http/`, nem só tipo (G6). Erro de negócio: `AppError` de `api/src/domain/errors.ts`.
-- `process.env` só em `api/src/config/`; `import.meta.env` só em `web/src/config/` (G5). Injete valores pela raiz de composição (`api/src/main.ts`, `api/src/jobs/triage-worker.ts`).
+- `process.env` só em `api/src/config/` (nem apelido de `process`, nem `node:process`); `import.meta.env` só em `web/src/config/` (G5). Injete valores pela raiz de composição (`api/src/main.ts`, `api/src/jobs/triage-worker.ts`).
 - `openai` só em `api/src/integrations/` (G7). `web/` nunca importa `api/`, nem tipos (G8). Sem ciclos (G9).
 - Sem código morto: arquivo, export, tipo ou dependência sem uso falha (G10). Sem `any`, sem variável sem uso (G2), sem erro de tipo (G1), testes verdes (G3).
-- R1: URL local fixa (`http://localhost...`, `postgresql://...@localhost`) só em `config/`. R2: `new PrismaClient()` só em `api/src/repositories/prisma.ts` e na seed.
+- R1: URL local fixa (`http://localhost...`, `postgresql://...@localhost`) só em `config/`. R2: `PrismaClient` (nem `new`, nem import) só em `api/src/repositories/prisma.ts` e na seed.
 - Proibido: `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, excluir arquivo das ferramentas, `git commit --no-verify`.
 
 ## Não mude
@@ -40,7 +40,7 @@ Rotas, corpos, status e códigos de erro (a suíte `blackbox/` do repositório b
 - Não mate processo por porta nem use `kill -9`: use `npm run down`. Matar só o pid do `npm` deixa os filhos `tsx` vivos.
 - Instale com `npm ci`, não `npm install`, que reescreve os lockfiles. O npm 11 não roda install scripts: o `up` já roda `prisma generate`.
 - `docker compose down -v` apaga o banco da cópia. Não use para derrubar.
-- O hook `.githooks/pre-commit` roda os gates em todo commit e é ativado pelo `up`.
+- O hook `.githooks/pre-commit` roda os gates em todo commit e é ativado pelo `up`. Ele recusa commit com mudança fora do stage em `api/`, `web/` ou `scripts/`: dê `git add` ou `git stash push --keep-index --include-untracked`.
 
 ## Onde está o detalhe
 

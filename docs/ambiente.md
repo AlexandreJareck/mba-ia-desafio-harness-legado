@@ -41,12 +41,13 @@
 - API (`npm run dev` em `api/`), worker (`npm run worker` em `api/`, processo separado) e front (`npm run dev -- --port <porta> --strictPort` em `web/`).
 - Cada um nasce destacado, no seu próprio grupo de processos (sobrevive ao fim do terminal), com saída em `.balcao/logs/<serviço>.log`.
 - `state.json` guarda pid, grupo, marca de início e comando (`ps -ww -o command=`). A marca de início é o `starttime` de `/proc/<pid>/stat` no Linux (o `lstart` do `ps` muda quando o relógio é ajustado, como no WSL) e o `ps -o lstart=` onde não há `/proc` (macOS). Um processo só é considerado "da cópia" se grupo, início e comando ainda batem: pid reaproveitado por outro programa nunca é confundido.
-- Pronto quando: API responde `GET /api/health` com `{status:'ok', db:'ok'}`; worker continua vivo alguns segundos e o log mostra que iniciou; front responde 200 em `/`. Se estourar o tempo, o erro aponta o log.
-- `up` repetido: serviço vivo, com a mesma identidade e a mesma configuração, é mantido (não duplica); morto é reiniciado; registro velho é descartado (órfãos que ficaram no grupo dele são encerrados).
+- Pronto quando: API responde `GET /api/health` com `{status:'ok', db:'ok'}`; worker imprimiu `worker de triagem rodando`, continua vivo alguns segundos e não registrou `erro no worker` no primeiro ciclo; front responde 200 em `/`. Se estourar o tempo ou o worker falhar, o erro aponta o log.
+- `up` repetido: serviço vivo, com a mesma identidade e a mesma configuração, é mantido (não duplica); morto é reiniciado; registro velho é descartado (órfãos que ficaram no grupo dele são encerrados, com a mesma regra do `down`).
 
 ## Derrubar
 
 - `npm run down` confere a identidade de cada processo registrado antes de sinalizar, manda `SIGTERM` para o grupo inteiro (e para descendentes que tenham saído do grupo), espera e só então usa `SIGKILL` no que sobrou. Nunca mata por porta e nunca toca em outra cópia.
+- Se o líder registrado já morreu, só encerra os membros que ainda estão no grupo dele **e** cujo diretório de trabalho fica dentro desta cópia (`/proc/<pid>/cwd` no Linux, `lsof -d cwd` no macOS). Um número de grupo reaproveitado por outro programa (depois de um reboot, por exemplo) nunca é sinalizado, e a saída diz se o pid sumiu ou passou a ser de outro processo.
 - Depois roda `docker compose -p <projeto> down` **sem** `-v`: o volume do banco e a pasta de anexos ficam.
 - Rodar de novo sai com 0 e diz que não há nada rodando.
 

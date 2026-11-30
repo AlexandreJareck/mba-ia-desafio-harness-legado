@@ -10,7 +10,7 @@ Duas regras que saíram do diagnóstico do Balcão e entram no mesmo comando de 
 
 ## R2: um único `PrismaClient`
 
-**Regra.** `new PrismaClient()` só pode aparecer em `api/src/repositories/prisma.ts` (o cliente único) e na seed (`api/prisma/seed.ts`, um script à parte). Vale para `api/src/`, `api/test/` e qualquer outro arquivo de `api/`.
+**Regra.** `new PrismaClient()` só pode aparecer em `api/src/repositories/prisma.ts` (o cliente único) e na seed (`api/prisma/seed.ts`, um script à parte). Vale para `api/src/`, `api/test/` e qualquer outro arquivo de `api/`. Fora desses dois lugares, importar ou desestruturar o nome `PrismaClient` também viola a regra, porque abre o caminho para o `new` por apelido (`import { PrismaClient as P }` e depois `new P()`).
 
 **Motivação.** O worker legado (`api/src/jobs/triage-worker.ts`) criava o próprio `PrismaClient`, com a própria URL de banco lida de `process.env`, fora da camada de repositórios. Cada instância abre um pool de conexões e ignora a configuração central (URL, log). A G4 só olha `http/`. Sem esta regra, um job ou serviço novo pode voltar a falar com o banco por fora dos repositórios, e uma cópia pode acabar lendo o banco de outra se a URL vier de um lugar diferente.
 
