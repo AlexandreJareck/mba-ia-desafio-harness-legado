@@ -30,6 +30,10 @@ const R2_MSG = 'R2 PrismaClient fora de api/src/repositories/prisma.ts: use o cl
 const R2 = [
   { selector: "NewExpression[callee.name='PrismaClient']", message: R2_MSG },
   { selector: "NewExpression[callee.property.name='PrismaClient']", message: R2_MSG },
+  // Qualquer acesso ao construtor como valor (`pc.PrismaClient`, `pc['PrismaClient']`,
+  // `require(...).PrismaClient`) já é o desvio, mesmo antes do `new`.
+  { selector: "MemberExpression[property.name='PrismaClient']", message: R2_MSG },
+  { selector: "MemberExpression[property.value='PrismaClient']", message: R2_MSG },
   { selector: "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name='PrismaClient']", message: R2_MSG },
   { selector: "ExportNamedDeclaration[exportKind!='type'] > ExportSpecifier[exportKind!='type'][local.name='PrismaClient']", message: R2_MSG },
   { selector: "ObjectPattern > Property[key.name='PrismaClient']", message: R2_MSG },
@@ -47,10 +51,15 @@ const G5_API = [
   { selector: "MemberExpression[object.name='process'][property.value='env']", message: G5_API_MSG },
   { selector: "MemberExpression[object.property.name='process'][property.name='env']", message: G5_API_MSG },
   { selector: "MemberExpression[object.property.value='process'][property.name='env']", message: G5_API_MSG },
-  { selector: "VariableDeclarator[init.name='process']", message: G5_API_MSG },
+  { selector: "MemberExpression[object.name='process'][property.quasis.0.value.raw='env']", message: G5_API_MSG },
+  // `process` usado como valor, e não só como `process.algo`: apelido, argumento,
+  // valor padrão, propriedade de objeto, `(0, process)`, `Reflect.get(process, ...)`.
+  {
+    selector: "Identifier[name='process']:not(MemberExpression > .object, MemberExpression[computed=false] > .property, Property[computed=false] > .key)",
+    message: G5_API_MSG,
+  },
   { selector: "VariableDeclarator[init.object.name='globalThis'][init.property.name='process']", message: G5_API_MSG },
   { selector: "VariableDeclarator[init.object.name='globalThis'][init.property.value='process']", message: G5_API_MSG },
-  { selector: "AssignmentExpression[right.name='process']", message: G5_API_MSG },
   { selector: `ImportDeclaration[source.value=${PROCESS_MOD}] > ImportSpecifier[imported.name=/^(env|default)$/]`, message: G5_API_MSG },
   {
     selector: `ImportDeclaration[source.value=${PROCESS_MOD}] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier)`,
@@ -67,8 +76,9 @@ const G5_WEB_MSG = 'G5 import.meta.env fora de web/src/config/.'
 const G5_WEB = [
   { selector: "MemberExpression[object.type='MetaProperty'][property.name='env']", message: G5_WEB_MSG },
   { selector: "MemberExpression[object.type='MetaProperty'][property.value='env']", message: G5_WEB_MSG },
-  { selector: "VariableDeclarator[init.type='MetaProperty']", message: G5_WEB_MSG },
-  { selector: "AssignmentExpression[right.type='MetaProperty']", message: G5_WEB_MSG },
+  { selector: "MemberExpression[object.type='MetaProperty'][property.quasis.0.value.raw='env']", message: G5_WEB_MSG },
+  // import.meta usado como valor (apelido, argumento, `(0, import.meta)`...).
+  { selector: "MetaProperty[meta.name='import']:not(MemberExpression > .object)", message: G5_WEB_MSG },
 ]
 
 const restricted = (...groups) => ['error', ...groups.flat()]
