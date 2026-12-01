@@ -169,7 +169,7 @@ A primeira rodada dos gates no legado acusou 68 violações (lista em [docs/diag
 - **Código morto (G10).** Saíram `utils/legacy-sla.ts`, exports sem uso, `lodash` e `axios`.
 - **G2.** Todos os `any` foram trocados por tipos reais.
 
-A suíte caixa-preta oficial passou 51/51 antes e depois. A refatoração também foi conferida comparando 53 respostas HTTP da base original e do fork, cobrindo rotas, erros (400, 401, 403, 404, 409, 413, 415, 422 e o 500), datas, download com nome não ASCII e os textos da IA fake. Status e corpos são idênticos; muda só o `Access-Control-Allow-Origin`, que agora acompanha o front de cada cópia.
+A suíte caixa-preta oficial passou 51/51 antes e depois. Depois, uma revisão independente (um agente que não participou da construção) comparou 53 respostas HTTP da base original e do fork, cobrindo rotas, erros (400, 401, 403, 404, 409, 413, 415, 422 e o 500), datas, download com nome não ASCII e os textos da IA fake. Status e corpos são idênticos; muda só o `Access-Control-Allow-Origin`, que agora acompanha o front de cada cópia.
 
 ### O que mudou na documentação para agentes
 

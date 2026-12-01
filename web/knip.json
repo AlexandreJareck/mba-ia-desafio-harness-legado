@@ -4,6 +4,6 @@
     "src/main.tsx"
   ],
   "project": [
-    "src/**/*.{ts,tsx,mts,js,jsx,mjs}"
+    "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
   ]
 }

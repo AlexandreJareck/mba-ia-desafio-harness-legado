@@ -39,7 +39,7 @@ Cada hash abaixo é de um commit que está no histórico da `main` e mexe no har
 ## 4. Gates, hook e derrubada deixavam passar formas que a revisão independente achou
 
 - **Agentes:** gates e integração (G5, G1, G10, R2, hook) e ambiente (órfãos). As lacunas foram achadas por um quarto agente, de revisão, que rodou o fluxo do avaliador num clone novo e plantou variantes próprias das violações.
-- **O que aconteceu:** com o kit oficial e as 28 variantes da primeira bateria todos barrados, os gates ainda deixavam passar:
+- **O que aconteceu:** com o kit oficial e as 28 variantes próprias do agente de gates todos barrados, os gates ainda deixavam passar:
   - `import { env } from 'node:process'` e `const p = process; p.env.PORT` em `api/src/services/` (só G10, nenhuma G5);
   - arquivos `.js` e `.jsx` novos em `api/src` e `web/src`: um `.jsx` com variável sem uso e erro de tipo deu `Gates: tudo passou`;
   - erro de tipo em `web/vite.config.ts` (o `docs/gates.md` dizia que o `tsc` verificava esse arquivo);

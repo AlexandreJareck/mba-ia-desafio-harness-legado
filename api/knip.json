@@ -6,7 +6,7 @@
     "prisma/seed.ts"
   ],
   "project": [
-    "src/**/*.{ts,mts,cts,js,mjs,cjs}",
+    "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
     "prisma/**/*.{ts,js}",
     "test/**/*.{ts,js}"
   ]
