@@ -4,13 +4,13 @@ Duas regras que saíram do diagnóstico do Balcão e entram no mesmo comando de 
 
 ## R1: nenhum endereço local fixo fora de `config/`
 
-**Regra.** Em `api/` e `web/`, nenhum literal (string ou template) com URL local, `http(s)://`, `ws(s)://` ou `postgres(ql)://` apontando para `localhost`, `127.0.0.1`, `0.0.0.0` ou `[::1]`, inclusive com credenciais (`postgresql://user:senha@localhost`). As únicas exceções são as que definem a regra: `api/src/config/` e `web/src/config/`, onde ficam os valores padrão.
+**Regra.** Em `api/` e `web/`, nenhum literal (string, template ou concatenação de literais, como `'http://' + 'localhost:4000'`) com URL local, `http(s)://`, `ws(s)://` ou `postgres(ql)://` apontando para `localhost`, `127.0.0.1`, `0.0.0.0` ou `[::1]`, inclusive com credenciais (`postgresql://user:senha@localhost`). As únicas exceções são as que definem a regra: `api/src/config/` e `web/src/config/`, onde ficam os valores padrão.
 
 **Motivação.** No legado, o Balcão achava que era a única cópia no mundo: CORS fixo em `http://localhost:5173` (`api/src/http/app.ts`), o front caindo em `http://localhost:4000` em três lugares (`web/src/api/client.ts`, `web/src/api/tickets.ts`, `web/src/pages/TicketDetailPage.tsx`) e o log da API dizendo `http://localhost:${port}`. Com duas worktrees no ar, cada endereço fixo vira um front falando com a API da outra cópia, ou um CORS que barra o próprio front. A G5 não pega isso, porque o literal não é `process.env`: o endereço tem que vir da configuração que o `npm run up` gera para cada cópia.
 
 ## R2: um único `PrismaClient`
 
-**Regra.** `new PrismaClient()` só pode aparecer em `api/src/repositories/prisma.ts` (o cliente único) e na seed (`api/prisma/seed.ts`, um script à parte). Vale para `api/src/`, `api/test/` e qualquer outro arquivo de `api/`. Fora desses dois lugares, importar ou desestruturar o nome `PrismaClient` também viola a regra, porque abre o caminho para o `new` por apelido (`import { PrismaClient as P }` e depois `new P()`).
+**Regra.** `new PrismaClient()` só pode aparecer em `api/src/repositories/prisma.ts` (o cliente único) e na seed (`api/prisma/seed.ts`, um script à parte). Vale para `api/src/`, `api/test/` e qualquer outro arquivo de `api/`. Fora desses dois lugares, importar ou desestruturar o nome `PrismaClient` também viola a regra, porque abre o caminho para o `new` por apelido (`import { PrismaClient as P }` e depois `new P()`). `import type { PrismaClient }`, que só tipa, é permitido.
 
 **Motivação.** O worker legado (`api/src/jobs/triage-worker.ts`) criava o próprio `PrismaClient`, com a própria URL de banco lida de `process.env`, fora da camada de repositórios. Cada instância abre um pool de conexões e ignora a configuração central (URL, log). A G4 só olha `http/`. Sem esta regra, um job ou serviço novo pode voltar a falar com o banco por fora dos repositórios, e uma cópia pode acabar lendo o banco de outra se a URL vier de um lugar diferente.
 

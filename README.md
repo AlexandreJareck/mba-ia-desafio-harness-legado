@@ -92,14 +92,14 @@ G10 api/src/services/soma-prazos.ts (arquivo sem uso)
 | G2 | Lint sem erro e sem warning (variável/import sem uso, `any` explícito, comentário de supressão) | ESLint + typescript-eslint |
 | G3 | Testes unitários `api/src/**/*.test.ts` passam | Vitest |
 | G4 | `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/` | dependency-cruiser |
-| G5 | `process.env` só em `api/src/config/` (inclusive por apelido de `process` ou importando `node:process`); `import.meta.env` só em `web/src/config/` | ESLint (`no-restricted-syntax`) |
+| G5 | `process.env` só em `api/src/config/` (inclusive por apelido de `process` ou pelo `env` de `node:process`); `import.meta.env` só em `web/src/config/` | ESLint (`no-restricted-syntax`) |
 | G6 | `api/src/services/` não importa `express`, `multer` nem `api/src/http/`, inclusive só tipo | dependency-cruiser |
 | G7 | `openai` só em `api/src/integrations/` | dependency-cruiser |
 | G8 | `web/` não importa `api/`, inclusive só tipo | dependency-cruiser |
 | G9 | Nenhum import circular em `api/src/` e `web/src/` | dependency-cruiser |
 | G10 | Nenhum arquivo, export (inclusive de tipo) ou dependência sem uso em `api/` e `web/` | Knip |
-| R1 | Nenhum endereço local fixo (`http://localhost...`, `postgresql://...@localhost`) fora de `config/` | ESLint (`no-restricted-syntax`) |
-| R2 | `PrismaClient` (instanciado ou importado) só em `api/src/repositories/prisma.ts` e na seed | ESLint (`no-restricted-syntax`) |
+| R1 | Nenhum endereço local fixo (`http://localhost...`, `postgresql://...@localhost`, inclusive concatenado) fora de `config/` | ESLint (`no-restricted-syntax`) |
+| R2 | `PrismaClient` (instanciado ou importado como valor; `import type` pode) só em `api/src/repositories/prisma.ts` e na seed | ESLint (`no-restricted-syntax`) |
 
 Configuração e detalhes em [docs/gates.md](docs/gates.md). Nenhum arquivo de `api/src/` ou `web/src/` fica fora das ferramentas, de qualquer extensão (`.ts`, `.tsx`, `.js`, `.jsx`, `.mts`...), e não há comentário de supressão: o ESLint roda com `noInlineConfig`, então `eslint-disable` não desliga nada. Se uma ferramenta quebra (configuração inválida, `node_modules` ausente), a saída traz `ERRO-FERRAMENTA` e as verificações que dependem dela não rodam, em vez de apontar violações falsas.
 
@@ -138,7 +138,7 @@ Motivação completa em [docs/regras-proprias.md](docs/regras-proprias.md).
 
 `.githooks/pre-commit` roda `node scripts/gates.mjs` (tipos com `tsc`, lint com ESLint e todo o resto) e bloqueia o commit se algo falhar. A subida ativa o hook com `git config core.hooksPath .githooks`, que vale para o clone e para todas as worktrees dele.
 
-Os gates leem os arquivos do disco. Para que verifiquem exatamente o que vai ser commitado, o hook recusa o commit quando há mudança fora do stage (ou arquivo novo não adicionado) em `api/`, `web/`, `scripts/` ou nas configurações dos gates. Nesse caso, adicione as mudanças com `git add` ou guarde-as com `git stash push --keep-index --include-untracked`.
+O hook roda os gates sobre uma cópia exata do stage (`git checkout-index` numa pasta temporária, com os `node_modules` por link simbólico), então verifica exatamente o que vai ser commitado. Um erro que só está no stage bloqueia, e mudanças fora do stage não interferem.
 
 ## Decisões
 

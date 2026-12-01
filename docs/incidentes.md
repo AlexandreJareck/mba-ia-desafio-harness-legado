@@ -58,6 +58,28 @@ Cada hash abaixo é de um commit que está no histórico da `main` e mexe no har
   Todos os casos acima foram refeitos e agora são barrados com o ID e o arquivo. O kit oficial continua 19/19 e as regras próprias 3/3.
 - **Commit:** `15d0e27`
 
+## 5. A correção do incidente 4 trouxe falsos positivos e atrito no hook
+
+- **Agente:** gates e integração. Achado na segunda rodada do agente de revisão, sobre `0f3ee98`.
+- **O que aconteceu:** os seletores novos eram largos demais:
+  - a G5 acusava código legítimo, como `const executar = fila.process` e `import { argv } from 'node:process'`;
+  - a R2 acusava `import type { PrismaClient }`, que só tipa.
+
+  O hook, para não verificar o disco, passou a recusar qualquer commit com mudança fora do stage, o que travava commits parciais válidos. Além disso:
+  - o G10 ainda ignorava arquivos sem uso de algumas extensões (`.tsx`/`.jsx` na API, `.cts`/`.cjs` no front, `.mts` em `api/test`);
+  - um Ctrl+C nos gates ainda deixava o diretório temporário para trás;
+  - a R1 não pegava `'http://' + 'localhost:4000'`.
+- **Mudança no harness:**
+  - a G5 passou a barrar só o `env` ou o módulo inteiro de `process`/`node:process` e o apelido via `globalThis`;
+  - a R2 passou a ignorar `import type`;
+  - o hook passou a rodar os gates sobre uma cópia exata do stage (`git checkout-index`);
+  - o Knip passou a cobrir `{ts,tsx,mts,cts,js,jsx,mjs,cjs}` em todos os `project`;
+  - os gates encerram as ferramentas antes de apagar o temporário;
+  - a R1 ganhou o seletor de concatenação.
+
+  Os casos foram refeitos: os legítimos passam, os do incidente 4 continuam barrados, o passo 7 do enunciado bloqueia e um commit parcial válido passa.
+- **Commit:** `11a7525`
+
 ## Outros erros observados, sem mudança no harness
 
 - **Refatoração:** o primeiro jeito de tipar `req.user` (`declare global { namespace Express ... }`) foi barrado como `G2 api/src/http/middlewares/auth.ts (linha 7: @typescript-eslint/no-namespace)`. A troca por `declare module 'express-serve-static-core'` resolveu. Foi o gate funcionando, sem lacuna a corrigir.

@@ -21,14 +21,14 @@ Para que uma ferramenta quebrada também não vire violação inventada, o orque
 | G2 | Lint sem erro e sem warning, com variável/import sem uso, `any` explícito e comentários de supressão | ESLint + typescript-eslint | `eslint.config.mjs` |
 | G3 | Testes unitários `api/src/**/*.test.ts` passam | Vitest (reporter JSON) | `api/vitest.config.mts` |
 | G4 | `api/src/http/` não importa `@prisma/client` nem `api/src/repositories/` | dependency-cruiser | `.dependency-cruiser.cjs` |
-| G5 | `process.env` só em `api/src/config/`; `import.meta.env` só em `web/src/config/`. Fora de `config/`, também barra `process['env']`, `globalThis.process.env`, desestruturação, apelido de `process` ou de `import.meta` e importar `process`/`node:process` | ESLint `no-restricted-syntax` | `eslint.config.mjs` |
+| G5 | `process.env` só em `api/src/config/`; `import.meta.env` só em `web/src/config/`. Fora de `config/`, também barra `process['env']`, `globalThis.process.env`, desestruturação, apelido de `process` ou de `import.meta` e o `env` (ou o módulo inteiro) de `process`/`node:process` | ESLint `no-restricted-syntax` | `eslint.config.mjs` |
 | G6 | `api/src/services/` não importa `express`, `multer` nem `api/src/http/` (inclusive só tipo) | dependency-cruiser | `.dependency-cruiser.cjs` |
 | G7 | `openai` só em `api/src/integrations/` (inclusive subpath e `import()`) | dependency-cruiser | `.dependency-cruiser.cjs` |
 | G8 | `web/` não importa `api/` (inclusive só tipo e `export * from`) | dependency-cruiser | `.dependency-cruiser.cjs` |
 | G9 | Nenhum ciclo em `api/src/` e `web/src/` (inclusive ciclo só de tipo) | dependency-cruiser `circular` | `.dependency-cruiser.cjs` |
 | G10 | Nenhum arquivo, export (inclusive tipo) ou dependência sem uso em `api/` e `web/` | Knip | `api/knip.json`, `web/knip.json` |
-| R1 | Nenhum endereço local fixo fora de `config/` | ESLint `no-restricted-syntax` | `eslint.config.mjs`, ver `docs/regras-proprias.md` |
-| R2 | `PrismaClient` (instanciado, importado ou desestruturado) só no cliente único e na seed | ESLint `no-restricted-syntax` | `eslint.config.mjs`, ver `docs/regras-proprias.md` |
+| R1 | Nenhum endereço local fixo fora de `config/` (literal, template ou concatenação de literais) | ESLint `no-restricted-syntax` | `eslint.config.mjs`, ver `docs/regras-proprias.md` |
+| R2 | `PrismaClient` (instanciado, importado como valor ou desestruturado; `import type` pode) só no cliente único e na seed | ESLint `no-restricted-syntax` | `eslint.config.mjs`, ver `docs/regras-proprias.md` |
 
 ## Decisões que fazem as regras valerem para código novo
 
