@@ -30,6 +30,10 @@ const infra = []
 const rel = (p) => path.relative(ROOT, path.isAbsolute(p) ? p : path.join(ROOT, p)).split(path.sep).join('/')
 const add = (id, file, extra = '') => violations.push({ id, file: rel(file), extra })
 
+// Ferramentas em execução: num Ctrl+C, são encerradas antes de apagar o TMP
+// (senão o Vitest recria o diretório ao gravar o relatório).
+const children = new Set()
+
 function run(label, cmd, args, opts = {}) {
   return new Promise((resolve) => {
     const started = Date.now()
@@ -37,7 +41,10 @@ function run(label, cmd, args, opts = {}) {
       cwd: opts.cwd || ROOT,
       env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', CI: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true, // grupo próprio: o Ctrl+C encerra a ferramenta e os workers dela de uma vez
     })
+    children.add(child)
+    child.on('exit', () => children.delete(child))
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (d) => (stdout += d))
@@ -281,6 +288,13 @@ function report(r, found) {
 // Interrompido (Ctrl+C, hook cancelado): não deixa o diretório temporário para trás.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
+    for (const child of children) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }
     rmSync(TMP, { recursive: true, force: true })
     process.exit(1)
   })

@@ -7,7 +7,7 @@
   ],
   "project": [
     "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
-    "prisma/**/*.{ts,js}",
-    "test/**/*.{ts,js}"
+    "prisma/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+    "test/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
   ]
 }

@@ -14,26 +14,33 @@ const CODE = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}'
 // O trecho ([^\x2F@\s]*@)? cobre credenciais na URL (postgresql://user:senha@localhost).
 const LOCAL_URL = String.raw`/(https?|wss?|postgres(ql)?):\x2F\x2F([^\x2F@\s]*@)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\x5B::1\x5D)/i`
 const R1_MSG = 'R1 endereço local fixo fora de config/: leia o endereço da configuração da cópia (docs/regras-proprias.md).'
+// URL montada por concatenação de literais: 'http://' + 'localhost:4000'.
+const URL_SCHEME = String.raw`/^(https?|wss?|postgres(ql)?):\x2F\x2F([^\x2F@\s]*@)?$/i`
+const LOCAL_HOST = String.raw`/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\x5B::1\x5D)/i`
 const R1 = [
   { selector: `Literal[value=${LOCAL_URL}]`, message: R1_MSG },
   { selector: `TemplateElement[value.raw=${LOCAL_URL}]`, message: R1_MSG },
+  { selector: `BinaryExpression[operator='+'][left.value=${URL_SCHEME}][right.value=${LOCAL_HOST}]`, message: R1_MSG },
 ]
 
-// R2: instanciar ou importar o PrismaClient fora do cliente único. Importar o
-// nome já é o desvio: com ele vem o `new` por apelido (`import { PrismaClient as P }`).
+// R2: instanciar ou importar (como valor) o PrismaClient fora do cliente único.
+// Importar o nome já é o desvio: com ele vem o `new` por apelido
+// (`import { PrismaClient as P }`). `import type` só tipa e é permitido.
 const R2_MSG = 'R2 PrismaClient fora de api/src/repositories/prisma.ts: use o cliente único (docs/regras-proprias.md).'
 const R2 = [
   { selector: "NewExpression[callee.name='PrismaClient']", message: R2_MSG },
   { selector: "NewExpression[callee.property.name='PrismaClient']", message: R2_MSG },
-  { selector: "ImportSpecifier[imported.name='PrismaClient']", message: R2_MSG },
-  { selector: "ExportSpecifier[local.name='PrismaClient']", message: R2_MSG },
+  { selector: "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name='PrismaClient']", message: R2_MSG },
+  { selector: "ExportNamedDeclaration[exportKind!='type'] > ExportSpecifier[exportKind!='type'][local.name='PrismaClient']", message: R2_MSG },
   { selector: "ObjectPattern > Property[key.name='PrismaClient']", message: R2_MSG },
 ]
 
 // G5: ler o ambiente fora de config/, por qualquer caminho: process.env direto,
 // por colchete, via globalThis, por desestruturação, por apelido de `process`
-// ou importando o módulo `process`/`node:process` (import, export, import(), require).
-const G5_API_MSG = 'G5 process.env fora de api/src/config/.'
+// ou pelo módulo `process`/`node:process` (o `env` importado, o módulo inteiro
+// por default/namespace, export * from, import() e require). Importar outras
+// partes do módulo (`import { argv } from 'node:process'`) é permitido.
+const G5_API_MSG = 'G5 acesso ao ambiente (process.env, apelido de process ou env de node:process) fora de api/src/config/.'
 const PROCESS_MOD = '/^(node:)?process$/'
 const G5_API = [
   { selector: "MemberExpression[object.name='process'][property.name='env']", message: G5_API_MSG },
@@ -41,12 +48,16 @@ const G5_API = [
   { selector: "MemberExpression[object.property.name='process'][property.name='env']", message: G5_API_MSG },
   { selector: "MemberExpression[object.property.value='process'][property.name='env']", message: G5_API_MSG },
   { selector: "VariableDeclarator[init.name='process']", message: G5_API_MSG },
-  { selector: "VariableDeclarator[init.property.name='process']", message: G5_API_MSG },
+  { selector: "VariableDeclarator[init.object.name='globalThis'][init.property.name='process']", message: G5_API_MSG },
+  { selector: "VariableDeclarator[init.object.name='globalThis'][init.property.value='process']", message: G5_API_MSG },
   { selector: "AssignmentExpression[right.name='process']", message: G5_API_MSG },
+  { selector: `ImportDeclaration[source.value=${PROCESS_MOD}] > ImportSpecifier[imported.name=/^(env|default)$/]`, message: G5_API_MSG },
   {
-    selector: `:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=${PROCESS_MOD}]`,
+    selector: `ImportDeclaration[source.value=${PROCESS_MOD}] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier)`,
     message: G5_API_MSG,
   },
+  { selector: `ExportNamedDeclaration[source.value=${PROCESS_MOD}] > ExportSpecifier[local.name=/^(env|default)$/]`, message: G5_API_MSG },
+  { selector: `:matches(ExportAllDeclaration, ImportExpression)[source.value=${PROCESS_MOD}]`, message: G5_API_MSG },
   { selector: `CallExpression[callee.name='require'][arguments.0.value=${PROCESS_MOD}]`, message: G5_API_MSG },
 ]
 
