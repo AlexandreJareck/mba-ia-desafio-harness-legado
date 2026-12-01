@@ -54,8 +54,10 @@ const G5_API = [
   { selector: "MemberExpression[object.name='process'][property.quasis.0.value.raw='env']", message: G5_API_MSG },
   // `process` usado como valor, e não só como `process.algo`: apelido, argumento,
   // valor padrão, propriedade de objeto, `(0, process)`, `Reflect.get(process, ...)`.
+  // Não é uso como valor: nome de método ou campo de classe, chave de tipo,
+  // parâmetro chamado process (que sombreia o global) e `typeof process` em tipo.
   {
-    selector: "Identifier[name='process']:not(MemberExpression > .object, MemberExpression[computed=false] > .property, Property[computed=false] > .key)",
+    selector: "Identifier[name='process']:not(MemberExpression > .object, MemberExpression[computed=false] > .property, Property[computed=false] > .key, MethodDefinition[computed=false] > .key, PropertyDefinition[computed=false] > .key, TSPropertySignature > .key, TSMethodSignature > .key, :function > .params, TSTypeQuery > Identifier, TSQualifiedName > Identifier)",
     message: G5_API_MSG,
   },
   { selector: "VariableDeclarator[init.object.name='globalThis'][init.property.name='process']", message: G5_API_MSG },
