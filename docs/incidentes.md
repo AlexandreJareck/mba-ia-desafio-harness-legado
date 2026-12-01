@@ -80,6 +80,21 @@ Cada hash abaixo é de um commit que está no histórico da `main` e mexe no har
   Os casos foram refeitos: os legítimos passam, os do incidente 4 continuam barrados, o passo 7 do enunciado bloqueia e um commit parcial válido passa.
 - **Commit:** `11a7525`
 
+## 6. A G5 e a R2 estreitadas deixavam passar formas indiretas, e o primeiro conserto acusava código legítimo
+
+- **Agente:** gates e integração. Achado na terceira rodada do agente de revisão, sobre `d4b01e3`.
+- **O que aconteceu:** depois do incidente 5, os seletores casavam grafias específicas, e outras escapavam:
+  - G5: `` process[`env`] ``, `(0, process).env`, `function f(p = process) { return p.env }`, `{ p: process }` e `Reflect.get(process, 'env')`;
+  - R2: `require('@prisma/client').PrismaClient` guardado numa variável, `const C = pc.PrismaClient; new C()`, `new pc['PrismaClient']()` e `Reflect.construct(pc.PrismaClient, [])`.
+
+  O primeiro conserto (`4007c91`) passou a barrar `process` usado como valor, mas também acusava código legítimo: um método `process()` numa classe, um parâmetro chamado `process` e `typeof process` num tipo.
+- **Mudança no harness:**
+  - `4007c91`: a G5 barra `process` e `import.meta` usados como valor e chave em template; a R2 barra qualquer acesso à propriedade `PrismaClient`;
+  - `0f413d0`: o seletor da G5 deixa de fora nome de método ou campo de classe, chave de tipo, parâmetro chamado `process` e `typeof process`.
+
+  Conferido com as 12 formas indiretas de G5 e R2 (todas barradas), com 14 trechos de código legítimo (nenhum acusado) e com o kit oficial (19/19).
+- **Commit:** `4007c91` (com `0f413d0`)
+
 ## Outros erros observados, sem mudança no harness
 
 - **Refatoração:** o primeiro jeito de tipar `req.user` (`declare global { namespace Express ... }`) foi barrado como `G2 api/src/http/middlewares/auth.ts (linha 7: @typescript-eslint/no-namespace)`. A troca por `declare module 'express-serve-static-core'` resolveu. Foi o gate funcionando, sem lacuna a corrigir.
